@@ -1,0 +1,86 @@
+name: Build HerokuTL for ExteraGram (Chaquopy)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout Chaquopy build tools
+        uses: actions/checkout@v4
+        with:
+          repository: chaquo/chaquopy
+          path: chaquopy
+
+      - name: Checkout HerokuTL 2.2.1
+        uses: actions/checkout@v4
+        with:
+          repository: coddrago/heroku-tl
+          ref: 6a0c728
+          path: herokutl-src
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android NDK and build tools
+        run: |
+          sdkmanager "ndk;30.0.16248370" "platform-tools"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/30.0.16248370" >> "$GITHUB_ENV"
+          sudo apt-get update
+          sudo apt-get install -y patch patchelf
+
+      - name: Download matching Chaquopy Python 3.11.17 target
+        working-directory: chaquopy
+        run: |
+          target/download-target.sh maven/com/chaquo/python/target/3.11.17-0
+
+      - name: Install Chaquopy wheel-builder requirements
+        working-directory: chaquopy/server/pypi
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+
+      - name: Prepare HerokuTL recipe
+        run: |
+          mkdir -p chaquopy/server/pypi/packages/herokutl
+          mkdir -p chaquopy/server/pypi/packages/herokutl/src
+          cp -a herokutl-src/. chaquopy/server/pypi/packages/herokutl/src/
+          cat > chaquopy/server/pypi/packages/herokutl/meta.yaml <<'YAML'
+          package:
+            name: herokutl
+            version: "2.2.1"
+
+          source:
+            path: src
+
+          requirements:
+            build:
+              - cython >=3.0
+              - hatchling
+              - setuptools
+              - wheel
+            host:
+              - python
+            run:
+              - pyaes
+              - rsa
+              - bs4 ==0.0.2
+          YAML
+
+      - name: Build Android ARM64 wheel
+        working-directory: chaquopy/server/pypi
+        run: |
+          python build-wheel.py --python 3.11 --abi arm64-v8a packages/herokutl
+
+      - name: Upload wheel
+        uses: actions/upload-artifact@v4
+        with:
+          name: herokutl-chaquopy-cp311-android-arm64
+          path: chaquopy/server/pypi/dist/*.whl
+          if-no-files-found: error
