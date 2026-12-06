@@ -79,16 +79,20 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          p = Path("build-wheel.py")
-          s = p.read_text()
+
+          path = Path("build-wheel.py")
+          source = path.read_text()
           old = '                    run(f"ln -s {filename} {reqs_lib_dir}/{link_filename}")'
-          new = '''                    link_path = f"{reqs_lib_dir}/{link_filename}"
-                    if not exists(link_path) and not islink(link_path):
-                        run(f"ln -s {filename} {link_path}")'''
-          if old not in s:
-              raise SystemExit("Could not find expected symlink line in build-wheel.py")
-          p.write_text(s.replace(old, new))
-          print("Patched: existing libpython.so is preserved")
+          new = (
+              '                    link_path = f"{reqs_lib_dir}/{link_filename}"\n'
+              '                    if not exists(link_path) and not islink(link_path):\n'
+              '                        run(f"ln -s {filename} {link_path}")'
+          )
+
+          if old not in source:
+              raise SystemExit("Expected Chaquopy symlink code was not found")
+          path.write_text(source.replace(old, new))
+          print("Patched duplicate symlink handling")
           PY
 
       - name: Build Android ARM64 wheel
